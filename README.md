@@ -33,27 +33,60 @@
 
 El siguiente diagrama muestra cómo fluyen las peticiones desde el navegador del usuario hasta la base de datos en PostgreSQL:
 
+# ApexLab - MVP en AWS
+
 ```mermaid
 flowchart LR
-    U["👤 Usuario\n(Navegador)"] -->|HTTP GET| S3["🪣 Amazon S3\nStatic Website Hosting\n(index.html, styles.css, app.js)"]
-    U <-->|REST API / JSON\nCORS habilitado| EC2["🖥️ AWS EC2 (t3.micro)\nFastAPI + Uvicorn\nsystemd: apexlab.service"]
-    EC2 <-->|SQL / psycopg2| DB[("🗄️ Supabase\nPostgreSQL")]
-Decisiones técnicas claveDesacoplamiento Frontend / Backend: Permite actualizar la interfaz en S3 sin reiniciar la API y escalar cada capa de forma independiente.Alta disponibilidad básica en Linux: El backend corre bajo un servicio systemd (apexlab.service) en la EC2 para mantenerse activo 24/7 y reiniciarse automáticamente ante fallos o reinicios del servidor.Validación estricta: Uso de Pydantic en FastAPI para validar datos de entrada (incluyendo formato de correo) y documentación autogenerada con OpenAPI/Swagger.Higiene de seguridad: Credenciales de base de datos y llaves SSH excluidas del control de versiones mediante .gitignore (.env, *.pem).🔄 Flujo de datos (Registro de inscripción)sequenceDiagram
+    U["Usuario (Navegador)"] -->|HTTP GET| S3["Amazon S3 Static Website Hosting"]
+    U <-->|REST API / JSON CORS| EC2["AWS EC2 t3.micro FastAPI + Uvicorn"]
+    EC2 <-->|SQL / psycopg2| DB[("Supabase PostgreSQL")]
+```
+
+### Decisiones técnicas clave
+
+* **Desacoplamiento Frontend / Backend:** Permite actualizar la interfaz en S3 sin reiniciar la API y escalar cada capa de forma independiente.
+* **Recuperación automática en Linux:** El backend corre bajo un servicio systemd (`apexlab.service`) en la EC2 para mantenerse activo 24/7 y reiniciarse automáticamente ante fallos o reinicios del servidor.
+* **Validación estricta:** Uso de Pydantic en FastAPI para validar datos de entrada (incluyendo formato de correo) y documentación autogenerada con OpenAPI/Swagger.
+* **Higiene de seguridad:** Credenciales de base de datos y llaves SSH excluidas del control de versiones mediante `.gitignore` (`.env`, `*.pem`).
+
+---
+
+## 🔄 Flujo de datos (Registro de inscripción)
+
+```mermaid
+sequenceDiagram
     actor User as Usuario
     participant FE as Frontend (S3)
     participant API as Backend FastAPI (EC2)
     participant DB as PostgreSQL (Supabase)
 
     FE->>API: GET /health
-    API-->>FE: 200 OK {"status": "ok"} (Indicador API Online)
+    API-->>FE: 200 OK {"status": "ok"}
     User->>FE: Completa formulario y envía
     FE->>API: POST /items (JSON)
     API->>DB: INSERT nueva inscripción
     DB-->>API: Registro guardado
-    API-->>FE: 201 Created / Respuesta JSON
-    FE->>API: GET /items (Actualiza lista y contador)
-    API-->>FE: Lista actualizada en tiempo real
-🔌 Endpoints principalesMétodoRutaDescripciónGET/healthVerifica el estado operativo del servicio ({"status": "ok"}).GET/itemsLista las inscripciones registradas en PostgreSQL (ordenadas por fecha).POST/itemsValida y registra una nueva inscripción en la base de datos.📂 Estructura del repositorio.
+    API-->>FE: 201 Created
+    FE->>API: GET /items
+    API-->>FE: Lista actualizada
+```
+
+---
+
+## 🔌 Endpoints principales
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/health` | Verifica el estado operativo del servicio (`{"status": "ok"}`). |
+| GET | `/items` | Lista las inscripciones registradas en PostgreSQL (ordenadas por fecha). |
+| POST | `/items` | Valida y registra una nueva inscripción en la base de datos. |
+
+---
+
+## 📂 Estructura del repositorio
+
+```text
+.
 ├── backend/
 │   ├── main.py             # API FastAPI, CORS, validaciones y conexión a BD
 │   └── requirements.txt    # Dependencias de Python
@@ -65,13 +98,56 @@ Decisiones técnicas claveDesacoplamiento Frontend / Backend: Permite actualizar
 │   └── apexlab-preview.png # Captura de pantalla del MVP en producción
 ├── .gitignore              # Exclusión de .env, *.pem, .venv, __pycache__
 └── README.md
-💻 Ejecución en local1. Clonar el repositorioBashgit clone [https://github.com/Samu-MasterCloud/](https://github.com/Samu-MasterCloud/)app-aws-mvp.git
-cd app-aws-mvp
-2. Configurar y levantar el backendBashcd backend
-python -m venv .venv
-source .venv/bin/activate   # En Windows PowerShell: .venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-Crea un archivo .env en backend/ con tu cadena de conexión a PostgreSQL (no lo subas a Git):Fragmento de códigoDATABASE_URL=postgresql://usuario:password@host:5432/postgres
-Inicia el servidor:Bashuvicorn main:app --reload
-3. Abrir el frontendAbre frontend/index.html con Live Server (o cualquier servidor estático local) y ajusta la URL base de la API en frontend/app.js a http://127.0.0.1:8000 si pruebas contra tu backend local.🗺️ Mejoras futuras (Roadmap)[ ] Habilitar HTTPS con Amazon CloudFront (frontend) y un proxy inverso con Nginx/Caddy o Load Balancer (backend).[ ] Automatizar el despliegue de frontend/ a S3 mediante GitHub Actions (CI/CD).[ ] Restringir la política de CORS al dominio específico de producción en lugar de *.[ ] Agregar paginación, filtros por categoría y panel de administración básico con autenticación.👤 AutorSamuel Isaías Quispe VargasEstudiante de Ingeniería Electrónica — Universidad Nacional de Ingeniería (UNI)
+```
+
 ---
+
+## 💻 Ejecución en local
+
+### 1. Clonar el repositorio
+
+```bash
+git clone https://github.com/Samu-MasterCloud/app-aws-mvp.git
+cd app-aws-mvp
+```
+
+### 2. Configurar y levantar el backend
+
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate   # En Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+Crea un archivo `.env` en `backend/` con tu cadena de conexión a PostgreSQL (no lo subas a Git):
+
+```env
+DATABASE_URL=postgresql://usuario:password@host:5432/postgres
+```
+
+Inicia el servidor:
+
+```bash
+uvicorn main:app --reload
+```
+
+### 3. Abrir el frontend
+
+Abre `frontend/index.html` con Live Server (o cualquier servidor estático local) y, si pruebas contra tu backend local, ajusta la URL base de la API en `frontend/app.js` a `http://127.0.0.1:8000`.
+
+---
+
+## 🗺️ Mejoras futuras (Roadmap)
+
+- [ ] Habilitar HTTPS con Amazon CloudFront (frontend) y un proxy inverso con Nginx/Caddy o Load Balancer (backend).
+- [ ] Automatizar el despliegue de `frontend/` a S3 mediante GitHub Actions (CI/CD).
+- [ ] Restringir la política de CORS al dominio específico de producción en lugar de `*`.
+- [ ] Agregar paginación, filtros por categoría y panel de administración básico con autenticación.
+
+---
+
+## 👤 Autor
+
+**Samuel Isaías Quispe Vargas**
+Estudiante de Ingeniería Electrónica — Universidad Nacional de Ingeniería (UNI)
